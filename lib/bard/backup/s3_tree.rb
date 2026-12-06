@@ -51,21 +51,26 @@ module Bard
       end
 
       def put_file(local_path, remote_key)
-        put_body(remote_key, File.binread(local_path))
+        body = encryptor ? encryptor.encrypting_reader(local_path) : File.open(local_path, "rb")
+        upload(remote_key, body)
+      ensure
+        body&.close
       end
 
       # S3's ETag for a single-part upload is the MD5 of the stored bytes, i.e. the ciphertext when encrypting
       def etag_for(local_path)
-        body = File.binread(local_path)
-        body = encryptor.encrypt(body) if encryptor
-        Digest::MD5.hexdigest(body)
+        return Digest::MD5.file(local_path).hexdigest unless encryptor
+        reader = encryptor.encrypting_reader(local_path)
+        md5 = Digest::MD5.new
+        while (chunk = reader.read(1024 * 1024))
+          md5 << chunk
+        end
+        md5.hexdigest
       end
 
       def put_body(remote_key, body)
         body = encryptor.encrypt(body) if encryptor
-        params = { bucket: bucket_name, key: [folder_prefix, remote_key].compact.join("/"), body: body }
-        params.merge!(object_lock_mode: "GOVERNANCE", object_lock_retain_until_date: retain_until) if retain_until
-        client.put_object(params)
+        upload(remote_key, body)
       end
 
       def object_lock_enabled?
@@ -121,6 +126,12 @@ module Bard
       end
 
       private
+
+      def upload(remote_key, body)
+        params = { bucket: bucket_name, key: [folder_prefix, remote_key].compact.join("/"), body: body }
+        params.merge!(object_lock_mode: "GOVERNANCE", object_lock_retain_until_date: retain_until) if retain_until
+        client.put_object(params)
+      end
 
       def encryptor
         Encryptor.new(encryption_key) if encryption_key

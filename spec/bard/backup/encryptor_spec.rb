@@ -1,4 +1,6 @@
 require "bard/backup/encryptor"
+require "stringio"
+require "tmpdir"
 
 RSpec.describe Bard::Backup::Encryptor do
   let(:key) { "test-master-key-0123456789abcdef" }
@@ -35,5 +37,41 @@ RSpec.describe Bard::Backup::Encryptor do
 
   it "raises CipherError on input too short to hold an IV and auth tag" do
     expect { encryptor.decrypt("short") }.to raise_error(OpenSSL::Cipher::CipherError)
+  end
+
+  describe "#encrypting_reader" do
+    def reader_for(data)
+      path = File.join(Dir.mktmpdir, "dump")
+      File.binwrite(path, data)
+      encryptor.encrypting_reader(path)
+    end
+
+    [0, 1, 1024 * 1024 - 1, 1024 * 1024, 3 * 1024 * 1024 + 7].each do |bytes|
+      it "reads as the same bytes #encrypt returns for a #{bytes}-byte file" do
+        data = Random.new(bytes).bytes(bytes)
+        reader = reader_for(data)
+        expect(reader.size).to eq(encryptor.encrypt(data).bytesize)
+        expect(reader.read).to eq(encryptor.encrypt(data))
+      end
+    end
+
+    it "reads in pieces, into a buffer, after a rewind, and through IO.copy_stream" do
+      data = Random.new(2).bytes(2 * 1024 * 1024 + 3)
+      expected = encryptor.encrypt(data)
+      reader = reader_for(data)
+
+      pieces = +"".b
+      buffer = +""
+      pieces << buffer while reader.read(7777, buffer)
+      expect(pieces).to eq(expected)
+      expect(reader.read(1)).to be_nil
+      expect(reader.read).to eq("")
+
+      reader.rewind
+      out = StringIO.new(+"".b)
+      IO.copy_stream(reader, out)
+      expect(out.string).to eq(expected)
+      reader.close
+    end
   end
 end

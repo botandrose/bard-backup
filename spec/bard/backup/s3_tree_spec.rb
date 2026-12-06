@@ -76,6 +76,53 @@ RSpec.describe Bard::Backup::S3Tree do
     end
   end
 
+  context "uploading a file" do
+    let(:key) { "test-master-key-0123456789abcdef" }
+    let(:dump) { Random.new(1).bytes(3 * 1024 * 1024 + 5) }
+    let(:path) { File.join(Dir.mktmpdir, "dump.sql.gz").tap { |path| File.binwrite(path, dump) } }
+    let(:uploaded) { [] }
+
+    before do
+      stub_client = Aws::S3::Client.new(stub_responses: true)
+      stub_client.stub_responses(:put_object, ->(context) {
+        body = context.params[:body]
+        body.rewind
+        uploaded << body.read
+        {}
+      })
+      allow(Aws::S3::Client).to receive(:new).and_return(stub_client)
+    end
+
+    describe "#put_file" do
+      it "uploads the encrypted file without reading it into memory" do
+        tree = described_class.new(path: "bard-backup/my-project", access_key_id:, secret_access_key:, region:, encryption_key: key)
+        expect(File).not_to receive(:binread)
+        tree.put_file(path, "a.sql.gz")
+        expect(uploaded).to eq([Bard::Backup::Encryptor.new(key).encrypt(dump)])
+      end
+
+      it "uploads the file as-is without an encryption key" do
+        tree = described_class.new(path: "bard-backup/my-project", access_key_id:, secret_access_key:, region:)
+        expect(File).not_to receive(:binread)
+        tree.put_file(path, "a.sql.gz")
+        expect(uploaded).to eq([dump])
+      end
+    end
+
+    describe "#etag_for" do
+      it "is the MD5 of the encrypted bytes, computed without reading the file into memory" do
+        tree = described_class.new(path: "bard-backup/my-project", access_key_id:, secret_access_key:, region:, encryption_key: key)
+        expect(File).not_to receive(:binread)
+        expect(tree.etag_for(path)).to eq(Digest::MD5.hexdigest(Bard::Backup::Encryptor.new(key).encrypt(dump)))
+      end
+
+      it "is the MD5 of the file without an encryption key" do
+        tree = described_class.new(path: "bard-backup/my-project", access_key_id:, secret_access_key:, region:)
+        expect(tree.etag_for(path)).to eq(Digest::MD5.hexdigest(dump))
+      end
+    end
+  end
+
   describe "#get" do
     let(:key) { "test-master-key-0123456789abcdef" }
     subject(:tree) { described_class.new(path: "bard-backup/my-project", access_key_id:, secret_access_key:, region:, encryption_key: key) }
