@@ -13,10 +13,16 @@ Given("the S3 bucket {string} is empty for backups") do |path|
   @s3_tree.empty!
 end
 
-When("I run the backup at {string}") do |timestamp|
+When("I run the backup at {string} unencrypted") do |timestamp|
   @fake_backhoe = FakeBackhoe.new
   stub_const("Backhoe", @fake_backhoe)
+  Bard::Backup::Database.create!(type: :s3, path: @s3_tree.path, now: Time.parse(timestamp), allow_unencrypted: true, **credentials)
+end
+
+When("I run the backup at {string} without an encryption key") do |timestamp|
+  stub_const("Backhoe", FakeBackhoe.new)
   Bard::Backup::Database.create!(type: :s3, path: @s3_tree.path, now: Time.parse(timestamp), **credentials)
+rescue Bard::Backup::Error => @error
 end
 
 When("I run the backup at {string} with encryption key {string}") do |timestamp, key|
@@ -28,6 +34,15 @@ end
 
 Then("the bucket should contain the backups from {string}") do |fixture_path|
   expect(@s3_tree.list_objects.keys).to eq(fixture_lines(fixture_path))
+end
+
+Then("the backup should be refused for having no encryption key") do
+  expect(@error).to be_a(Bard::Backup::MissingEncryptionKey)
+  expect(@error.message).to start_with("Refusing to upload the database dump to #{@s3_tree.path} unencrypted")
+end
+
+Then("the bucket should be empty") do
+  expect(@s3_tree.list_objects).to be_empty
 end
 
 Then("the raw S3 content of the latest backup should not equal the unencrypted dump") do

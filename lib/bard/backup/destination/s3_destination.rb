@@ -8,6 +8,7 @@ module Bard
   class Backup
     class S3Destination < Destination
       def call
+        refuse_unencrypted! "the database dump to #{resolved_config[:path]}"
         upload_tree = s3_tree.object_lock_enabled? ? s3_tree.with(retain_until: Deleter.retain_until(now)) : s3_tree
         strategy.call(upload_tree, now)
         Deleter.new(s3_tree, now).call
@@ -33,6 +34,10 @@ module Bard
       end
 
       private
+
+      def allow_unencrypted?
+        resolved_config[:allow_unencrypted]
+      end
 
       # The raw config enriched with Rails credentials (by name), defaults, and
       # the computed endpoint.

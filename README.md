@@ -5,7 +5,7 @@ Bard::Backup handles backups for a bard project:
 2. Syncs configured data directories to S3 with a local manifest cache, skipping the SQLite databases Rails keeps in `storage/` (the database dump covers the app's own)
 3. Deletes old database backups using a backoff heuristic: 48 hours, 30 days, 26 weeks, 24 months, then yearly
 4. Raises an error if we don't have a database backup from the previous hour
-5. Optionally encrypts uploaded payloads at rest with AES-256-GCM
+5. Encrypts uploaded payloads at rest with AES-256-GCM, refusing to upload without a key unless told otherwise
 
 ## Installation
 
@@ -32,12 +32,15 @@ bard_backup:
   - name: primary
     access_key_id: ...
     secret_access_key: ...
-    encryption_key: ...  # optional: encrypts payloads at rest with AES-256-GCM
+    encryption_key: ...  # encrypts payloads at rest with AES-256-GCM
 ```
 
-Adding `encryption_key` is what turns on encryption at rest; omit it and payloads are stored
-in the clear. Changing its value makes existing backups undecryptable, so treat it as
-permanent unless you re-key deliberately.
+Every destination needs an `encryption_key`, and so does the data file tree, which takes the
+first `bard_backup` entry's. Without one, `bard:backup` raises `Bard::Backup::MissingEncryptionKey`
+before dumping or uploading anything there. To store a destination's backups unencrypted on
+purpose, give it `allow_unencrypted: true` in its credentials entry or in `config/bard.rb`
+(`s3 "archive", allow_unencrypted: true`). Changing the key's value makes existing backups
+undecryptable, so treat it as permanent unless you re-key deliberately.
 
 Adding a key only encrypts what is uploaded afterwards. Database dumps stored before it still
 restore (they are recognized as plain gzip), and `rake bard:backup:encrypt` rewrites them and

@@ -13,7 +13,8 @@ RSpec.describe Bard::Backup::Database do
         backup = described_class.create!({
           name: "bard",
           type: :upload,
-          urls: ["https://example.com/presigned-url"]
+          urls: ["https://example.com/presigned-url"],
+          encryption_key: "key",
         })
 
         expect(backup).to be_a(Bard::Backup)
@@ -27,7 +28,8 @@ RSpec.describe Bard::Backup::Database do
         backup = described_class.create!(
           name: "bard",
           type: :upload,
-          urls: ["https://example.com/presigned-url"]
+          urls: ["https://example.com/presigned-url"],
+          encryption_key: "key",
         )
 
         expect(backup).to be_a(Bard::Backup)

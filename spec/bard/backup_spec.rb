@@ -101,6 +101,12 @@ RSpec.describe Bard::Backup do
       expect(Bard::Backup::FileTree).to have_received(:create!).with(encryption_key: "key")
     end
 
+    it "forwards allow_unencrypted to FileTree" do
+      described_class.create!(type: :s3, path: "p", allow_unencrypted: true)
+
+      expect(Bard::Backup::FileTree).to have_received(:create!).with(allow_unencrypted: true)
+    end
+
     it "forwards an explicit destinations array plus kwargs separately" do
       destinations = [{ name: "primary", type: :upload, urls: ["https://example.com/u"] }]
       described_class.create!(

@@ -2,13 +2,13 @@ require "fileutils"
 require "uri"
 require "net/http"
 require "bard/backup/encryptor"
+require "bard/backup/error"
 
 module Bard
   class Backup
-    class Error < StandardError; end
-
     class UploadDestination < Destination
       def call
+        refuse_unencrypted! "the database dump to its upload URLs"
         timestamp = now
         filename = "#{timestamp.iso8601}.sql.gz"
         temp_path = "/tmp/#{filename}"

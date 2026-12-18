@@ -16,12 +16,13 @@ Given("the local data directory {string} contains:") do |dir, table|
   end
 end
 
-When("I sync file trees for data paths {string}") do |paths_string|
+When("I sync file trees for data paths {string} unencrypted") do |paths_string|
   data_paths = paths_string.split(",")
   Bard::Backup::FileTree.create!(
     data_paths: data_paths,
     project_name: namespaced_project("test-file-tree"),
     bucket: "bard-backup-test",
+    allow_unencrypted: true,
     **credentials,
   )
 end
@@ -37,13 +38,14 @@ When("I sync file trees for data paths {string} with encryption key {string}") d
   )
 end
 
-When("I sync file trees for data paths {string} using STS credentials scoped to {string}") do |paths_string, project_name|
+When("I sync file trees for data paths {string} unencrypted using STS credentials scoped to {string}") do |paths_string, project_name|
   data_paths = paths_string.split(",")
   temp = assume_role_credentials(project_name)
   Bard::Backup::FileTree.create!(
     data_paths: data_paths,
     project_name: project_name,
     bucket: "bard-data",
+    allow_unencrypted: true,
     access_key_id: temp.access_key_id,
     secret_access_key: temp.secret_access_key,
     session_token: temp.session_token,

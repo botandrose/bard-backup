@@ -8,7 +8,7 @@ Feature: Syncing file trees to S3
     And the local data directory "data/docs" contains:
       | path       | content  |
       | readme.txt | hello    |
-    When I sync file trees for data paths "data/images,data/docs"
+    When I sync file trees for data paths "data/images,data/docs" unencrypted
     Then the S3 bucket "bard-backup-test/test-file-tree" should contain:
       | key                  | content  |
       | data/images/cat.jpg  | catdata  |
@@ -20,7 +20,7 @@ Feature: Syncing file trees to S3
     And the local data directory "data/images" contains:
       | path    | content |
       | cat.jpg | catdata |
-    When I sync file trees for data paths "data/images" using STS credentials scoped to "test-file-tree-sts"
+    When I sync file trees for data paths "data/images" unencrypted using STS credentials scoped to "test-file-tree-sts"
     Then the S3 bucket "bard-data/test-file-tree-sts" should contain:
       | key                 | content |
       | data/images/cat.jpg | catdata |
@@ -41,11 +41,11 @@ Feature: Syncing file trees to S3
       | path       | content  |
       | cat.jpg    | catdata  |
       | dog.jpg    | dogdata  |
-    And I sync file trees for data paths "data/images"
+    And I sync file trees for data paths "data/images" unencrypted
     When I update the local file "data/images/cat.jpg" with content "newcatdata"
     And I add the local file "data/images/bird.jpg" with content "birddata"
     And I delete the local file "data/images/dog.jpg"
-    And I sync file trees for data paths "data/images"
+    And I sync file trees for data paths "data/images" unencrypted
     Then the S3 bucket "bard-backup-test/test-file-tree" should contain:
       | key                  | content     |
       | data/images/cat.jpg  | newcatdata  |

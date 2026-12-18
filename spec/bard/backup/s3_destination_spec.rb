@@ -118,6 +118,58 @@ RSpec.describe Bard::Backup::S3Destination do
     end
   end
 
+  describe "#call" do
+    let(:client) { Aws::S3::Client.new(stub_responses: true, region: "us-west-2", access_key_id: "k", secret_access_key: "s") }
+
+    before do
+      hide_const("Rails")
+      stub_const("Backhoe", FakeBackhoe.new)
+      allow(Bard::Config).to receive(:current).and_return(double(project_name: "app"))
+      allow(Aws::S3::Client).to receive(:new).and_return(client)
+      client.stub_responses(:get_object_lock_configuration, "ObjectLockConfigurationNotFoundError")
+      client.stub_responses(:list_objects_v2, contents: [])
+      client.stub_responses(:put_object, ->(context) { uploads << [context.params[:key], context.params[:body].read]; {} })
+    end
+
+    let(:uploads) { [] }
+
+    def s3_destination(extra = {})
+      described_class.new({
+        name: "bard-backup", type: :s3, path: "bard-backup/app", region: "us-west-2",
+        access_key_id: "k", secret_access_key: "s", now: Time.parse("2026-12-18T13:00:04Z"), **extra,
+      })
+    end
+
+    it "refuses to dump or upload anything without an encryption key" do
+      expect(Backhoe).not_to receive(:dump)
+
+      expect { s3_destination.call }.to raise_error(Bard::Backup::MissingEncryptionKey,
+        "Refusing to upload the database dump to bard-backup/app unencrypted: no encryption_key is set. " \
+        "Add encryption_key to the bard_backup entry in the Rails credentials, or set allow_unencrypted: true to upload unencrypted on purpose.")
+      expect(client.api_requests).to be_empty
+    end
+
+    it "uploads the dump unencrypted when the destination allows it" do
+      s3_destination(allow_unencrypted: true).call
+
+      expect(uploads).to eq([["app/2026-12-18T13:00:04Z.sql.gz", "DATA"]])
+    end
+
+    it "takes allow_unencrypted from the destination's Rails credentials" do
+      stub_const("Rails", double(application: double(credentials: double(bard_backup: { name: "bard-backup", allow_unencrypted: true }))))
+
+      s3_destination.call
+
+      expect(uploads.size).to eq(1)
+    end
+
+    it "uploads the dump encrypted when it has a key" do
+      s3_destination(encryption_key: "key").call
+
+      expect(Bard::Backup::Encryptor.new("key").decrypt(uploads.first.last)).to eq("DATA")
+    end
+  end
+
   describe "#info" do
     it "exposes the resolved name/type/path/region after credential merge" do
       stub_const(

@@ -1,4 +1,5 @@
 require "bard/config"
+require "bard/backup/error"
 
 module Bard
   class Backup
@@ -28,6 +29,14 @@ module Bard
       end
 
       private
+
+      def allow_unencrypted?
+        config[:allow_unencrypted]
+      end
+
+      def refuse_unencrypted!(upload)
+        raise MissingEncryptionKey, upload unless encryption_key || allow_unencrypted?
+      end
 
       def now
         @now ||= config.fetch(:now, Time.now.utc)

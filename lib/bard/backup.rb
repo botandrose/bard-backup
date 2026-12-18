@@ -15,7 +15,7 @@ module Bard
 
     def self.create!(destination_hashes = nil, **config)
       backup = Database.create!(destination_hashes, **config)
-      FileTree.create!(**config.slice(*FILE_TREE_KEYS))
+      FileTree.create!(**config.slice(*FILE_TREE_KEYS, :allow_unencrypted))
       backup
     end
 

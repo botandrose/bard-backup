@@ -12,7 +12,7 @@ RSpec.describe "Backing up into a bucket with Object Lock" do
 
   def back_up(at)
     Bard::Backup::Database.create!(type: :s3, name: "bard-backup", path: "bard-backup/app", region: "us-west-2",
-      access_key_id: "k", secret_access_key: "s", now: Time.parse(at))
+      access_key_id: "k", secret_access_key: "s", encryption_key: "key", now: Time.parse(at))
   end
 
   def uploads

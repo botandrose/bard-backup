@@ -1,6 +1,7 @@
 require "json"
 require "digest/md5"
 require "bard/backup/s3_tree"
+require "bard/backup/error"
 
 module Bard
   class Backup
@@ -8,10 +9,13 @@ module Bard
       MANIFEST_PATH = ".bard-file-tree-sync.json"
       DEFAULT_BUCKET = "bard-data"
 
-      def self.create!(data_paths: nil, **options)
+      def self.create!(data_paths: nil, allow_unencrypted: false, **options)
         data_paths ||= configured_data_paths
         tree_config = s3_tree_config(data_paths:, **options)
-        new(S3Tree.new(**tree_config), data_paths).call if tree_config
+        if tree_config
+          raise MissingEncryptionKey, "the data files to #{tree_config[:path]}" unless tree_config[:encryption_key] || allow_unencrypted
+          new(S3Tree.new(**tree_config), data_paths).call
+        end
       end
 
       def self.s3_tree_config(data_paths: nil, project_name: nil, bucket: DEFAULT_BUCKET, **s3_config)

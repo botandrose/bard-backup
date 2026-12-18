@@ -18,6 +18,46 @@ RSpec.describe Bard::Backup::FileTree do
     end
   end
 
+  describe ".create!" do
+    let(:client) { Aws::S3::Client.new(stub_responses: true) }
+    let(:connection) { { access_key_id: "a", secret_access_key: "b", region: "us-west-2" } }
+
+    before do
+      FileUtils.mkdir_p("data/images")
+      File.write("data/images/cat.jpg", "catdata")
+      client.stub_responses(:list_objects_v2, contents: [])
+      allow(Aws::S3::Client).to receive(:new).and_return(client)
+    end
+
+    def uploads
+      client.api_requests.select { |request| request[:operation_name] == :put_object }.map { |request| request[:params][:key] }
+    end
+
+    it "refuses to upload the data files without an encryption key" do
+      expect { described_class.create!(data_paths: ["data/images"], project_name: "app", **connection) }
+        .to raise_error(Bard::Backup::MissingEncryptionKey,
+          /\ARefusing to upload the data files to bard-data\/app unencrypted: no encryption_key is set\./)
+      expect(client.api_requests).to be_empty
+    end
+
+    it "uploads them unencrypted when allowed" do
+      described_class.create!(data_paths: ["data/images"], project_name: "app", allow_unencrypted: true, **connection)
+
+      expect(uploads).to eq(["app/data/images/cat.jpg"])
+    end
+
+    it "uploads them encrypted when it has a key" do
+      described_class.create!(data_paths: ["data/images"], project_name: "app", encryption_key: "key", **connection)
+
+      expect(uploads).to eq(["app/data/images/cat.jpg"])
+    end
+
+    it "does nothing, and so needs no key, when no data paths are declared" do
+      expect { described_class.create!(data_paths: [], project_name: "app", **connection) }.not_to raise_error
+      expect(client.api_requests).to be_empty
+    end
+  end
+
   describe "#call" do
     context "first run (no manifest)" do
       before do

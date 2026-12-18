@@ -8,7 +8,7 @@ bard-backup is a Ruby gem that provides automated backup for Bard projects. It:
 - Dumps the database, uploads to S3, deletes old backups using a retention heuristic (48 hours, 30 days, 26 weeks, 24 months, then yearly), and verifies the previous hour's backup exists.
 - Syncs configured data directories to S3 via a manifest-cached file tree (`Bard::Backup::FileTree`).
 - Checks on a schedule that the latest dump restores into a scratch database (`Bard::Backup::RestoreCheck`).
-- Optionally encrypts uploaded payloads at rest with AES-256-GCM (`Bard::Backup::Encryptor`).
+- Encrypts uploaded payloads at rest with AES-256-GCM (`Bard::Backup::Encryptor`), and refuses to upload without an `encryption_key` (`Bard::Backup::MissingEncryptionKey`) unless the destination sets `allow_unencrypted: true`.
 
 ## Commands
 
@@ -58,8 +58,9 @@ backup do
   s3 "primary", path: "bucket/subfolder", region: "us-west-2"
 end
 ```
-Encryption at rest is opt-in per destination via an `encryption_key` in the `bard_backup`
-credentials entry — there is no DSL toggle.
+Encryption at rest is required: `S3Destination`, `UploadDestination`, and `FileTree.create!`
+raise `MissingEncryptionKey` before dumping or uploading when they have no `encryption_key`.
+`allow_unencrypted: true` (in the credentials entry, the DSL, or `FileTree.create!`) opts out.
 
 **Key classes**:
 - `S3Tree` — `Data.define`-based S3 wrapper used by both `S3Destination` and `FileTree`. Methods: `list_objects`, `put_file`, `put_body`, `get`, `delete_keys`, `mv`, `empty!`, `object_lock_enabled?`. Supports encryption via `Encryptor`, STS `session_token`, and a `retain_until` that uploads under a `GOVERNANCE` Object Lock.
