@@ -143,6 +143,16 @@ RSpec.describe Bard::Backup::S3Tree do
       expect(tree.get("a.sql.gz")).to eq("\x1f\x8bplain dump".b)
     end
 
+    it "decrypts what was stored under the previous key" do
+      stub_body(Bard::Backup::Encryptor.new("old-key-0123456789abcdefghijkl").encrypt("\x1f\x8bdump".b))
+      expect(tree.with(previous_encryption_key: "old-key-0123456789abcdefghijkl").get("a.sql.gz")).to eq("\x1f\x8bdump".b)
+    end
+
+    it "raises on something under neither the key nor the previous key" do
+      stub_body(Bard::Backup::Encryptor.new("wrong-key-0123456789abcdefghij").encrypt("dump"))
+      expect { tree.with(previous_encryption_key: "old-key-0123456789abcdefghijkl").get("a.sql.gz") }.to raise_error(OpenSSL::Cipher::CipherError)
+    end
+
     it "still raises on anything else that does not decrypt" do
       stub_body(Bard::Backup::Encryptor.new("wrong-key-0123456789abcdefghij").encrypt("dump"))
       expect { tree.get("a.sql.gz") }.to raise_error(OpenSSL::Cipher::CipherError)

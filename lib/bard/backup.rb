@@ -11,7 +11,7 @@ require "bard/backup/railtie" if defined?(Rails)
 
 module Bard
   class Backup
-    FILE_TREE_KEYS = [:access_key_id, :secret_access_key, :session_token, :region, :encryption_key].freeze
+    FILE_TREE_KEYS = [:access_key_id, :secret_access_key, :session_token, :region, :encryption_key, :previous_encryption_key].freeze
 
     def self.create!(destination_hashes = nil, **config)
       backup = Database.create!(destination_hashes, **config)
@@ -23,18 +23,21 @@ module Bard
       destination_hashes = [config] if destination_hashes.nil? && !config.empty?
       trees = Destination.resolve(destination_hashes)
         .select { |destination| destination.respond_to?(:s3_tree_config) }
-        .map { |destination| [destination.s3_tree_config, destination.encryption_key, destination.info[:name]] }
+        .map { |destination| [destination.s3_tree_config, destination.encryption_key, destination.previous_encryption_key, destination.info[:name]] }
 
       file_tree_config = FileTree.s3_tree_config(**config.slice(*FILE_TREE_KEYS, :data_paths, :project_name, :bucket))
       if file_tree_config
         key = file_tree_config.delete(:encryption_key)
-        trees << [file_tree_config, key, file_tree_config[:path]]
+        previous_key = file_tree_config.delete(:previous_encryption_key)
+        trees << [file_tree_config, key, previous_key, file_tree_config[:path]]
       end
 
-      missing = trees.reject { |_, key, _| key }.map(&:last)
+      missing = trees.reject { |_, key, *| key }.map(&:last)
       raise Error, "No encryption_key for #{missing.join(", ")}" if missing.any?
 
-      trees.map { |tree_config, key, _| Rekey.call(tree_config:, to_key: key) }
+      rekeys = trees.map { |tree_config, key, previous_key, _| Rekey.new(tree_config:, to_key: key, from_key: previous_key) }
+      rekeys.each(&:check_dumps!)
+      rekeys.map(&:call)
     end
 
     def self.latest

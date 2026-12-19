@@ -5,11 +5,12 @@ require "bard/backup/encryptor"
 
 module Bard
   class Backup
-    class S3Tree < Data.define(:endpoint, :path, :access_key_id, :secret_access_key, :region, :session_token, :encryption_key, :retain_until)
+    class S3Tree < Data.define(:endpoint, :path, :access_key_id, :secret_access_key, :region, :session_token, :encryption_key, :previous_encryption_key, :retain_until)
       def initialize(**kwargs)
         kwargs[:endpoint] ||= "https://s3.#{kwargs[:region]}.amazonaws.com"
         kwargs[:session_token] ||= nil
         kwargs[:encryption_key] ||= nil
+        kwargs[:previous_encryption_key] ||= nil
         kwargs[:retain_until] ||= nil
         super
       end
@@ -140,9 +141,9 @@ module Bard
       def decrypt(body)
         encryptor.decrypt(body)
       rescue OpenSSL::Cipher::CipherError
-        body = body.b
-        raise unless body.start_with?("\x1f\x8b".b) # a database dump stored before encryption was enabled
-        body
+        older = Encryptor.new(previous_encryption_key).try_decrypt(body) if previous_encryption_key
+        older ||= body.b if body.b.start_with?("\x1f\x8b".b) # a database dump stored before encryption was enabled
+        older || raise
       end
 
       def client

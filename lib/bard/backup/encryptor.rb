@@ -6,6 +6,8 @@ module Bard
       CHUNK_SIZE = 1024 * 1024
       private_constant :CHUNK_SIZE
 
+      def self.ciphertext_size?(data) = data.bytesize >= 28
+
       def initialize(key)
         @encrypt_key = derive_key(key, "encryption")
         @iv_key = derive_key(key, "iv-derivation")
@@ -80,13 +82,19 @@ module Bard
 
       def decrypt(data)
         data = data.b if data.encoding != Encoding::BINARY
-        raise OpenSSL::Cipher::CipherError, "too short to be ciphertext" if data.bytesize < 28
+        raise OpenSSL::Cipher::CipherError, "too short to be ciphertext" unless self.class.ciphertext_size?(data)
         cipher = OpenSSL::Cipher.new("aes-256-gcm")
         cipher.decrypt
         cipher.key = @encrypt_key
         cipher.iv = data[0, 12]
         cipher.auth_tag = data[12, 16]
         cipher.update(data[28..]) + cipher.final
+      end
+
+      def try_decrypt(data)
+        decrypt(data)
+      rescue OpenSSL::Cipher::CipherError
+        nil
       end
 
       private

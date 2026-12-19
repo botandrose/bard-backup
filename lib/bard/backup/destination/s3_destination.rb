@@ -16,7 +16,7 @@ module Bard
       end
 
       def s3_tree
-        @s3_tree ||= S3Tree.new(**s3_tree_config, **resolved_config.slice(:encryption_key).compact)
+        @s3_tree ||= S3Tree.new(**s3_tree_config, **resolved_config.slice(:encryption_key, :previous_encryption_key).compact)
       end
 
       # The connection alone, without the key, so a re-key can read objects as stored.
@@ -31,6 +31,10 @@ module Bard
       # Credentials can supply the key, so resolve rather than reading raw config.
       def encryption_key
         resolved_config[:encryption_key]
+      end
+
+      def previous_encryption_key
+        resolved_config[:previous_encryption_key]
       end
 
       private

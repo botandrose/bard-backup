@@ -7,7 +7,7 @@ Given("the S3 bucket {string} contains these database backups:") do |path, table
   @s3_tree.empty!
   @backup_bodies = {}
   table.raw.each do |filename, size|
-    body = "DUMP:#{filename}"
+    body = "\x1f\x8bDUMP:#{filename}".b
     body = body.ljust(Integer(size)) if size
     @backup_bodies[filename] = body
     @s3_tree.put_body filename, body

@@ -90,6 +90,10 @@ RSpec.describe Bard::Backup::S3Destination do
       expect(s3_destination(encryption_key: "explicit").s3_tree.encryption_key).to eq("explicit")
     end
 
+    it "gives S3Tree the previous key too, so backups stored under it still restore" do
+      expect(s3_destination(encryption_key: "new", previous_encryption_key: "old").s3_tree.previous_encryption_key).to eq("old")
+    end
+
     it "leaves S3Tree unencrypted when no key is given" do
       expect(s3_destination.s3_tree.encryption_key).to be_nil
     end

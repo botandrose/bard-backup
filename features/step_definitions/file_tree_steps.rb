@@ -76,7 +76,7 @@ Then("the S3 bucket {string} should contain encrypted:") do |path, table|
 
   table.hashes.each do |row|
     raw_body = raw_s3_tree.get(row["key"])
-    expect(raw_body).not_to eq(row["content"])
+    expect(raw_body).not_to include(row["content"])
   end
 end
 

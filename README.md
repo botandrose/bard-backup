@@ -39,20 +39,32 @@ Every destination needs an `encryption_key`, and so does the data file tree, whi
 first `bard_backup` entry's. Without one, `bard:backup` raises `Bard::Backup::MissingEncryptionKey`
 before dumping or uploading anything there. To store a destination's backups unencrypted on
 purpose, give it `allow_unencrypted: true` in its credentials entry or in `config/bard.rb`
-(`s3 "archive", allow_unencrypted: true`). Changing the key's value makes existing backups
-undecryptable, so treat it as permanent unless you re-key deliberately.
+(`s3 "archive", allow_unencrypted: true`).
 
 Adding a key only encrypts what is uploaded afterwards. Database dumps stored before it still
 restore (they are recognized as plain gzip), and `rake bard:backup:encrypt` rewrites them and
 the data file tree in place under the key, verifying each object as it goes. It skips anything
 already encrypted, so it is safe to rerun.
 
+To change a key, keep the old one beside it as `previous_encryption_key`:
+
+```yaml
+    encryption_key: <new key>
+    previous_encryption_key: <old key>
+```
+
+Backups under either key restore. Then run `rake bard:backup:encrypt` to move everything to the
+new key, and remove `previous_encryption_key` once it finishes. Keep the old key somewhere safe
+while superseded versions of the dumps remain, since those are still under it. Without
+`previous_encryption_key`, the task stops before changing anything if it finds a dump under
+another key, rather than encrypting it twice.
+
 Then run via the rake tasks provided by the bundled Railtie:
 
 ```bash
 rake bard:backup          # database backup + data file-tree sync
 rake bard:backup:data     # data file-tree sync only
-rake bard:backup:encrypt  # encrypt everything stored before encryption_key was added
+rake bard:backup:encrypt  # encrypt everything stored before encryption_key was added or changed
 rake bard:backup:check    # prove the latest backup restores (see below)
 ```
 
