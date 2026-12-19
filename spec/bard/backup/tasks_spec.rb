@@ -43,6 +43,34 @@ RSpec.describe "bard:backup" do
   end
 end
 
+RSpec.describe "bard:backup:data" do
+  before do
+    Rake.application = Rake::Application.new
+    Rake::Task.define_task(:environment)
+    load "bard/backup/tasks.rake"
+  end
+
+  it "syncs the data files into bard-data with the keys from a full Rails credentials entry" do
+    allow(Bard::Config).to receive(:current).and_return(double(project_name: "app", data: ["data"]))
+    allow(Bard::Backup::RailsCredentials).to receive(:find).and_return(
+      name: "bard-backup", path: "bard-backup/app", access_key_id: "k", secret_access_key: "s", region: "us-west-2", encryption_key: "key")
+    uploads = []
+    client = Aws::S3::Client.new(stub_responses: true)
+    client.stub_responses(:put_object, ->(context) { uploads << context.params.slice(:bucket, :key); {} })
+    allow(Aws::S3::Client).to receive(:new).and_return(client)
+
+    Dir.mktmpdir do |dir|
+      Dir.chdir(dir) do
+        FileUtils.mkdir_p("data")
+        File.write("data/cat.jpg", "catdata")
+        Rake::Task["bard:backup:data"].invoke
+      end
+    end
+
+    expect(uploads).to eq([{ bucket: "bard-data", key: "app/data/cat.jpg" }])
+  end
+end
+
 RSpec.describe "bard:backup:check" do
   before do
     Rake.application = Rake::Application.new

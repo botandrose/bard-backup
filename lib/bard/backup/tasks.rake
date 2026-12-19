@@ -17,7 +17,7 @@ namespace :bard do
     task :data => :environment do
       require "bard/backup"
       require "bard/backup/rails_credentials"
-      Bard::Backup::FileTree.create!(**Bard::Backup::RailsCredentials.find)
+      Bard::Backup.sync_data!(**Bard::Backup::RailsCredentials.find)
       Bard::Backup::UploadCoverage.check!
     end
 
